@@ -38,10 +38,10 @@ async function open_(bits,enc){const key=await crypto.subtle.importKey('raw',bit
  const gz=await crypto.subtle.decrypt({name:'AES-GCM',iv:u8(enc.iv)},key,u8(enc.ct));
  const html=await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
  document.open();document.write(html);document.close()}
-async function getEnc(){const r=await fetch('app.enc');if(!r.ok)throw new Error('missing');return r.json()}
+async function getEnc(){for(const f of ['app.json','app.enc']){try{const r=await fetch(f);if(r.ok)return await r.json()}catch(e){}}throw new Error('missing')}
 function ask(lead,err){$('wait').hidden=true;$('lock').hidden=false;if(lead)$('lead').textContent=lead;$('msg').textContent=err||'';$('msg').className=err?'err':'';setTimeout(()=>$('pw').focus(),50)}
 (async()=>{let enc;
- try{enc=await getEnc()}catch(e){$('wait').innerHTML='<p>Couldn’t load the guide. Connect to the internet once so it can save itself for offline use.</p>';return}
+ try{enc=await getEnc()}catch(e){$('wait').innerHTML=navigator.onLine?'<p>No guide data here yet. Upload app.json (from Export for phone) to this repo, wait a minute, then reload.</p>':'<p>Couldn’t load the guide. Connect to the internet once so it can save itself for offline use.</p>';return}
  let k=null;try{k=localStorage.getItem(KEY)}catch(e){}
  if(k){try{await open_(u8(k),enc);return}catch(e){try{localStorage.removeItem(KEY)}catch(_){};ask('This update uses a different passphrase. Enter the new one.')}}
  else ask();
