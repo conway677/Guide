@@ -34,7 +34,16 @@ const u8=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
 const b64=a=>{let s='';const u=new Uint8Array(a);for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
 async function bitsFor(pass){const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass.normalize('NFC')),'PBKDF2',false,['deriveBits']);
  return crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode('casino-guide/v1'),iterations:600000},km,256)}
-async function open_(bits,enc){const key=await crypto.subtle.importKey('raw',bits,'AES-GCM',false,['decrypt']);
+async function xpriv(bits){const hk=await crypto.subtle.importKey('raw',bits,'HKDF',false,['deriveBits']);
+ const seed=new Uint8Array(await crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(0),info:new TextEncoder().encode('cg-x25519')},hk,256));
+ const pk=new Uint8Array(48);pk.set([0x30,0x2e,0x02,0x01,0x00,0x30,0x05,0x06,0x03,0x2b,0x65,0x6e,0x04,0x22,0x04,0x20]);pk.set(seed,16);
+ return crypto.subtle.importKey('pkcs8',pk,{name:'X25519'},false,['deriveBits'])}
+async function aesFor(bits,enc){
+ if(enc.v===2){const priv=await xpriv(bits),epkB=u8(enc.epk);const epk=await crypto.subtle.importKey('raw',epkB,{name:'X25519'},false,[]);
+  const sh=await crypto.subtle.deriveBits({name:'X25519',public:epk},priv,256);const hk=await crypto.subtle.importKey('raw',sh,'HKDF',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:epkB,info:new TextEncoder().encode('cg-v2')},hk,{name:'AES-GCM',length:256},false,['decrypt'])}
+ return crypto.subtle.importKey('raw',bits,'AES-GCM',false,['decrypt'])}
+async function open_(bits,enc){try{sessionStorage.setItem('cg-iv',enc.iv)}catch(e){}const key=await aesFor(bits,enc);
  const gz=await crypto.subtle.decrypt({name:'AES-GCM',iv:u8(enc.iv)},key,u8(enc.ct));
  const html=await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
  document.open();document.write(html);document.close()}
